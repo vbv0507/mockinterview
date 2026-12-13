@@ -61,7 +61,26 @@ class InterviewPlanRequest(BaseModel):
 class InterviewQuestion(BaseModel):
     question: str = Field(min_length=8, max_length=500)
     focus: str = Field(min_length=2, max_length=100)
-    resume_evidence: str = Field(min_length=2, max_length=500)
+    resume_evidence: str | None = Field(default=None, max_length=500)
+    company_research_source_indices: list[int] = Field(
+        default_factory=list, max_length=8
+    )
+
+    @field_validator("resume_evidence")
+    @classmethod
+    def normalize_resume_evidence(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def require_supporting_evidence(self) -> "InterviewQuestion":
+        if not self.resume_evidence and not self.company_research_source_indices:
+            raise ValueError(
+                "Each interview question needs resume evidence or a company research source."
+            )
+        return self
 
 
 class InterviewPlan(BaseModel):

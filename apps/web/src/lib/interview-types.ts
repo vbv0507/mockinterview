@@ -1,7 +1,8 @@
 export type InterviewQuestion = {
   question: string;
   focus: string;
-  resume_evidence: string;
+  resume_evidence: string | null;
+  company_research_source_indices?: number[];
 };
 
 export type InterviewPlan = {

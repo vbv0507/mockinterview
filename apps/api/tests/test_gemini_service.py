@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.schemas.interviews import (
+    CompanyInterviewResearch,
     CompanyResearchSource,
     EvaluationDimension,
     EvaluationEvidence,
@@ -145,6 +146,113 @@ def test_generate_plan_accepts_a_flexible_number_of_questions(monkeypatch) -> No
     request = InterviewPlanRequest(resume_text="Backend developer with five years of API experience.")
 
     assert len(gemini.generate_interview_plan(request).questions) == 4
+
+
+def test_generate_plan_uses_research_citations_and_removes_duplicate_numbering(
+    monkeypatch,
+) -> None:
+    source = CompanyResearchSource(
+        title="Cognizant GenC interview experience",
+        domain="geeksforgeeks.org",
+        url="https://www.geeksforgeeks.org/interview-experiences/example/",
+    )
+    research = CompanyInterviewResearch(
+        summary="Candidates report Java OOP questions [1].",
+        sources=[source],
+    )
+    plan = InterviewPlan(
+        role_title="Cognizant GenC",
+        role_summary="An entry-level software engineering role.",
+        questions=[
+            {
+                "question": "1Could you introduce yourself and describe your background?",
+                "focus": "Introduction",
+                "resume_evidence": "Backend developer with five years of API experience.",
+            },
+            {
+                "question": "2. How would you explain interfaces and abstract classes in Java?",
+                "focus": "Reported Java OOP topic",
+                "resume_evidence": None,
+                "company_research_source_indices": [1],
+            },
+        ],
+    )
+    captured = {}
+
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(text=plan.model_dump_json())
+
+    class FakeClient:
+        models = FakeModels()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(gemini, "_client", lambda **_kwargs: FakeClient())
+    request = InterviewPlanRequest(
+        resume_text="Backend developer with five years of API experience.",
+        job_description="Cognizant GenC position",
+        duration_minutes=2,
+    )
+
+    result = gemini.generate_interview_plan(request, research)
+
+    assert result.questions[0].question.startswith("Could you introduce")
+    assert result.questions[1].question.startswith("How would you explain")
+    assert result.questions[1].company_research_source_indices == [1]
+    assert result.questions[1].resume_evidence is None
+    assert "Cognizant GenC interview experience" in captured["contents"]
+    assert source.url in captured["contents"]
+    assert "role-specific primary question" in captured["contents"]
+
+
+def test_generate_plan_rejects_missing_research_citation(monkeypatch) -> None:
+    plan = InterviewPlan(
+        role_title="Cognizant GenC",
+        role_summary="An entry-level software engineering role.",
+        questions=[
+            {
+                "question": "Explain how Java interfaces differ from abstract classes.",
+                "focus": "Java OOP",
+                "resume_evidence": None,
+                "company_research_source_indices": [2],
+            }
+        ],
+    )
+    research = CompanyInterviewResearch(
+        summary="Candidates report Java OOP questions [1].",
+        sources=[
+            CompanyResearchSource(
+                title="GenC interview report",
+                domain="reddit.com",
+                url="https://reddit.com/r/example",
+            )
+        ],
+    )
+
+    class FakeModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(text=plan.model_dump_json())
+
+    class FakeClient:
+        models = FakeModels()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(gemini, "_client", lambda **_kwargs: FakeClient())
+    request = InterviewPlanRequest(
+        resume_text="Backend developer with five years of API experience.",
+        job_description="Cognizant GenC position",
+    )
+
+    with pytest.raises(
+        gemini.GeminiServiceError,
+        match="cited a company research source that was not provided",
+    ):
+        gemini.generate_interview_plan(request, research)
 
 
 def test_company_research_summarizes_exa_results_with_source_links(

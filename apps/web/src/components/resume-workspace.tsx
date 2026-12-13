@@ -8,6 +8,7 @@ import {
   type StoredInterviewSession,
 } from "@/lib/interview-types";
 import { API_BASE_URL } from "@/lib/api";
+import { formatCompanyResearchSummary } from "@/lib/company-research-format";
 import { InterviewHistory } from "@/components/interview-history";
 import { getGeminiApiKey, saveGeminiApiKey } from "@/lib/gemini-api-key";
 import {
@@ -620,7 +621,9 @@ export function ResumeWorkspace() {
                         Public interview experiences · anecdotal
                       </p>
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#4b4b50]">
-                        {interviewPlan.company_research.summary}
+                        {formatCompanyResearchSummary(
+                          interviewPlan.company_research.summary,
+                        )}
                       </p>
                       {interviewPlan.company_research.sources.length > 0 && (
                         <ul className="mt-3 space-y-1.5">
@@ -673,6 +676,33 @@ export function ResumeWorkspace() {
                             <p className="mt-1 text-xs text-[#6e6e73]">
                               {question.focus}
                             </p>
+                            {question.resume_evidence && (
+                              <p className="mt-1 text-xs text-[#6e6e73]">
+                                Resume/JD basis: {question.resume_evidence}
+                              </p>
+                            )}
+                            {(question.company_research_source_indices ?? []).map(
+                              (sourceIndex) => {
+                                const source =
+                                  interviewPlan.company_research?.sources[
+                                    sourceIndex - 1
+                                  ];
+                                if (!source) return null;
+
+                                return (
+                                  <a
+                                    className="mt-1 block text-xs font-medium text-[#0066cc] underline underline-offset-2"
+                                    href={source.url}
+                                    key={source.url}
+                                    rel="noreferrer"
+                                    target="_blank"
+                                  >
+                                    Public interview report [{sourceIndex}]:{" "}
+                                    {source.title}
+                                  </a>
+                                );
+                              },
+                            )}
                           </div>
                         </div>
                       </li>

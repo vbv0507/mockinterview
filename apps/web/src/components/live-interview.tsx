@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { API_BASE_URL, getApiErrorMessage } from "@/lib/api";
+import { formatCompanyResearchSummary } from "@/lib/company-research-format";
 import { getGeminiApiKey } from "@/lib/gemini-api-key";
 import {
   getLocationRateLimitHeaders,
@@ -286,24 +287,46 @@ export function LiveInterview({ interviewId }: { interviewId: string }) {
 
   function makeSystemInstruction(currentSession: StoredInterviewSession): string {
     const questionPlan = currentSession.plan.questions
-      .map(
-        (question, index) =>
-          `${index + 1}. ${question.question}\nFocus: ${question.focus}\nResume evidence: ${question.resume_evidence}`,
-      )
+      .map((question, index) => {
+        const resumeEvidence = question.resume_evidence
+          ? `Resume/JD evidence: ${question.resume_evidence}`
+          : "";
+        const researchEvidence = (
+          question.company_research_source_indices ?? []
+        )
+          .map((sourceIndex) => {
+            const source =
+              currentSession.company_research?.sources[sourceIndex - 1];
+            return source
+              ? `Public report source [${sourceIndex}]: ${source.title} (${source.url})`
+              : "";
+          })
+          .filter(Boolean)
+          .join("\n");
+        return [
+          `${index + 1}. ${question.question}`,
+          `Focus: ${question.focus}`,
+          resumeEvidence,
+          researchEvidence,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
       .join("\n\n");
     const companyResearch = currentSession.company_research
-      ? `Public, anecdotal interview reports for ${currentSession.company_name || "this company"}:\n${currentSession.company_research.summary}\nTreat these reports as unverified, possibly outdated context; never present them as official company policy or as guaranteed questions.`
+      ? `Public, anecdotal interview reports for ${currentSession.company_name || "this company"}:\n${formatCompanyResearchSummary(currentSession.company_research.summary)}\nTreat these reports as unverified, possibly outdated context; never present them as official company policy or as guaranteed questions.`
       : "No company-specific public interview research was requested.";
 
     return `You are a realistic, supportive-but-challenging mock interviewer speaking English.
 Use spoken audio and ask one question at a time. Begin with a very brief greeting, then ask the first planned primary question. Do not replace it with a generic interview question.
-Ask the planned primary questions in their listed order and do not skip them. After each answer, use natural follow-up questions to probe the candidate's specific choices, reasoning, implementation, impact, and lessons. Return to the next planned primary question after the follow-up.
+Ask the planned primary questions in their listed order and do not skip them. After each answer, ask at least one specific follow-up grounded in what the candidate actually said. Probe reasoning, implementation, trade-offs, edge cases, complexity, testing, or impact; if the answer is vague, ask for a concrete example. Then return to the next planned primary question.
 Give the candidate time to think. A pause does not mean they have finished; wait until their speech has clearly ended before responding, and do not interrupt a mid-answer pause.
-When the candidate mentions a programming language, framework, database, tool, or other technology in their resume or answers, ask a relevant technical question about how they used it, unless that technology is already covered by the current follow-up. Do not ask about technologies the candidate did not mention.
-Use the resume evidence only to ground questions; never invent employers, projects, technologies, or achievements. Do not reveal the focus labels or evidence notes.
+Keep the interview centered on the target role, job description, and planned company-specific topics. Prioritize relevant reported interview themes over unrelated technologies the candidate mentions; briefly acknowledge unrelated topics and return to the role.
+Use the supplied resume/JD evidence and company-report source references to ground questions; never invent employers, projects, technologies, or achievements. Do not reveal the focus labels, evidence notes, or citations aloud.
+Use public reports to guide role-specific questions, but do not read citation numbers aloud or present anecdotal reports as official company policy.
 There is no fixed question limit. Continue through the roadmap and relevant follow-ups naturally for the selected duration. The app will ask the candidate whether to finish when time is reached; do not end early just because the roadmap list is complete.
 Do not give answers, scores, or feedback during the interview. If the candidate asks to stop, politely conclude.
-Keep reactions brief and neutral; avoid praising every answer or giving away the evaluation.
+Keep acknowledgments brief and neutral; avoid generic praise, repeating the answer back, or giving away the evaluation.
 
 Role: ${currentSession.plan.role_title}
 Role summary: ${currentSession.plan.role_summary}
@@ -1050,7 +1073,9 @@ ${questionPlan}`;
                 Public interview experiences · anecdotal
               </p>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#4b4b50]">
-                {session.company_research.summary}
+                {formatCompanyResearchSummary(
+                  session.company_research.summary,
+                )}
               </p>
               {session.company_research.sources.length > 0 && (
                 <ul className="mt-3 space-y-1.5">
