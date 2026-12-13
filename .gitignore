@@ -17,3 +17,6 @@ venv/
 .env
 .env.local
 *.sqlite3
+
+# Local project brief for sharing
+/README.temp.md
