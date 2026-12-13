@@ -1,0 +1,19 @@
+# Node / Vite
+node_modules/
+.next/
+out/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local environment and generated data
+.env
+.env.local
+*.sqlite3
