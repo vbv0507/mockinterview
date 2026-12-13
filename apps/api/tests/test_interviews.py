@@ -11,7 +11,10 @@ from app.schemas.interviews import (
 )
 from app.services.gemini import GeminiNotConfiguredError
 
-client = TestClient(app)
+client = TestClient(
+    app,
+    headers={"X-Rate-Limit-Location": "37.7749,-122.4194"},
+)
 
 
 def make_plan(question_count: int = 4) -> InterviewPlan:

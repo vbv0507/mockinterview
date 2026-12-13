@@ -10,6 +10,12 @@ import {
 import { API_BASE_URL } from "@/lib/api";
 import { InterviewHistory } from "@/components/interview-history";
 import { getGeminiApiKey, saveGeminiApiKey } from "@/lib/gemini-api-key";
+import {
+  getLocationRateLimitHeaders,
+  hasLocationRateLimitConsent,
+  LOCATION_RATE_LIMIT_NOTICE,
+  saveLocationRateLimitConsent,
+} from "@/lib/rate-limit-location";
 
 type ResumeParseResult = {
   file_name: string;
@@ -34,6 +40,9 @@ export function ResumeWorkspace() {
   const [isParsing, setIsParsing] = useState(false);
   const [isPlanning, setIsPlanning] = useState(false);
   const [hasGeminiConsent, setHasGeminiConsent] = useState(false);
+  const [hasLocationConsent, setHasLocationConsent] = useState(
+    hasLocationRateLimitConsent,
+  );
   const [durationMinutes, setDurationMinutes] = useState(10);
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [userApiKeyRequired, setUserApiKeyRequired] = useState(true);
@@ -124,6 +133,10 @@ export function ResumeWorkspace() {
 
   async function createInterviewPlan() {
     if (!parsedResume || !hasGeminiConsent) return;
+    if (!hasLocationConsent) {
+      setPlanError("Agree to the location notice to create an interview plan.");
+      return;
+    }
     if (userApiKeyRequired && !geminiApiKey.trim()) {
       setPlanError("Enter your Gemini API key to create an interview plan.");
       return;
@@ -132,9 +145,10 @@ export function ResumeWorkspace() {
     setPlanError("");
     setIsPlanning(true);
     try {
+      const locationHeaders = await getLocationRateLimitHeaders();
       const response = await fetch(`${API_BASE_URL}/api/v1/interviews/plan`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...locationHeaders },
         body: JSON.stringify({
           resume_text: parsedResume.resume_text,
           job_description: jobDescription.trim() || null,
@@ -483,6 +497,32 @@ export function ResumeWorkspace() {
 
               <label className="mt-5 flex cursor-pointer gap-3 rounded-xl bg-[#f5f5f7] p-4 text-xs leading-5 text-[#55555a]">
                 <input
+                  checked={hasLocationConsent}
+                  className="mt-1 size-4 shrink-0 accent-[#0071e3]"
+                  onChange={(event) => {
+                    const consented = event.target.checked;
+                    try {
+                      saveLocationRateLimitConsent(consented);
+                      setHasLocationConsent(consented);
+                      setPlanError("");
+                    } catch (consentError) {
+                      setPlanError(
+                        consentError instanceof Error
+                          ? consentError.message
+                          : "Could not save your location permission.",
+                      );
+                    }
+                  }}
+                  type="checkbox"
+                />
+                <span>
+                  I agree to provide location for rate limiting.{" "}
+                  {LOCATION_RATE_LIMIT_NOTICE}
+                </span>
+              </label>
+
+              <label className="mt-5 flex cursor-pointer gap-3 rounded-xl bg-[#f5f5f7] p-4 text-xs leading-5 text-[#55555a]">
+                <input
                   checked={hasGeminiConsent}
                   className="mt-1 size-4 shrink-0 accent-[#0071e3]"
                   onChange={(event) =>
@@ -511,7 +551,7 @@ export function ResumeWorkspace() {
 
               <button
                 className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1d1d1f] px-5 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:bg-[#a8a8ad]"
-                disabled={!hasGeminiConsent || isPlanning}
+                disabled={!hasGeminiConsent || !hasLocationConsent || isPlanning}
                 onClick={createInterviewPlan}
                 type="button"
               >

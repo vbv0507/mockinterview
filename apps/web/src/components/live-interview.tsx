@@ -13,6 +13,12 @@ import {
 import { API_BASE_URL, getApiErrorMessage } from "@/lib/api";
 import { getGeminiApiKey } from "@/lib/gemini-api-key";
 import {
+  getLocationRateLimitHeaders,
+  hasLocationRateLimitConsent,
+  LOCATION_RATE_LIMIT_NOTICE,
+  saveLocationRateLimitConsent,
+} from "@/lib/rate-limit-location";
+import {
   type InterviewEvaluationResponse,
   getInterviewStorageKey,
   type StoredInterviewSession,
@@ -65,6 +71,9 @@ export function LiveInterview({ interviewId }: { interviewId: string }) {
   const [timeLimitReached, setTimeLimitReached] = useState(false);
   const [timePromptDismissed, setTimePromptDismissed] = useState(false);
   const [error, setError] = useState("");
+  const [hasLocationConsent, setHasLocationConsent] = useState(
+    hasLocationRateLimitConsent,
+  );
 
   const storageKey = getInterviewStorageKey(interviewId);
   const getSessionSnapshot = useCallback(
@@ -450,6 +459,10 @@ ${questionPlan}`;
 
   async function startInterview() {
     if (!session || session.report) return;
+    if (!hasLocationConsent) {
+      setError("Agree to the location notice before starting the interview.");
+      return;
+    }
 
     sessionRef.current = session;
     transcriptRef.current = session.transcript ?? [];
@@ -460,6 +473,7 @@ ${questionPlan}`;
     endingRef.current = false;
 
     try {
+      const locationHeaders = await getLocationRateLimitHeaders();
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error("Microphone access is not available in this browser.");
       }
@@ -492,7 +506,7 @@ ${questionPlan}`;
         `${API_BASE_URL}/api/v1/interviews/live-token`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...locationHeaders },
           body: JSON.stringify({ api_key: getGeminiApiKey() || null }),
         },
       );
@@ -568,6 +582,10 @@ ${questionPlan}`;
   async function generateReport() {
     const currentSession = sessionRef.current ?? session;
     if (!currentSession) return;
+    if (!hasLocationConsent) {
+      setError("Agree to the location notice before creating your report.");
+      return;
+    }
 
     if (!sessionRef.current) sessionRef.current = currentSession;
     if (transcriptRef.current.length === 0) {
@@ -577,9 +595,10 @@ ${questionPlan}`;
     setError("");
     setIsEvaluating(true);
     try {
+      const locationHeaders = await getLocationRateLimitHeaders();
       const response = await fetch(`${API_BASE_URL}/api/v1/interviews/evaluate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...locationHeaders },
         body: JSON.stringify({
           plan: currentSession.plan,
           job_description: currentSession.job_description,
@@ -814,6 +833,35 @@ ${questionPlan}`;
             >
               {error}
             </p>
+          )}
+
+          {status !== "live" && status !== "connecting" && (
+            <label className="mt-5 flex cursor-pointer gap-3 rounded-xl bg-[#f5f5f7] p-4 text-xs leading-5 text-[#55555a]">
+              <input
+                checked={hasLocationConsent}
+                className="mt-1 size-4 shrink-0 accent-[#0071e3]"
+                disabled={isEvaluating}
+                onChange={(event) => {
+                  const consented = event.target.checked;
+                  try {
+                    saveLocationRateLimitConsent(consented);
+                    setHasLocationConsent(consented);
+                    setError("");
+                  } catch (consentError) {
+                    setError(
+                      consentError instanceof Error
+                        ? consentError.message
+                        : "Could not save your location permission.",
+                    );
+                  }
+                }}
+                type="checkbox"
+              />
+              <span>
+                I agree to provide location for rate limiting.{" "}
+                {LOCATION_RATE_LIMIT_NOTICE}
+              </span>
+            </label>
           )}
 
           {status !== "ended" && (

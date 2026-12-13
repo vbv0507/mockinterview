@@ -81,4 +81,13 @@ Confidence is assessed from transcript wording, not from voice characteristics;
 the readiness label is practice guidance, not a real hiring decision.
 
 This MVP is intended for local personal use. The API does not yet have
-authentication or rate limiting, so do not expose it publicly.
+authentication. Gemini plan, voice-token, and evaluation endpoints are each
+limited to five requests per client IP and rounded location cell per 10-minute
+window. The browser asks for location permission before these actions. The API
+uses coordinates only to create an in-memory rate-limit key, rounds them to
+three decimal places, and never sends them to Gemini or writes them to
+persistent storage. The API host or network provider may process request
+traffic. Browser geolocation can be spoofed, so it is not an authentication
+mechanism. Counters reset when the API restarts; each API process has its own
+limits. Configure trusted proxy forwarding if deployed behind a reverse proxy.
+For multiple workers or instances, use a shared rate-limit store such as Redis.
