@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 
 import pytest
+from pydantic import SecretStr
 
 from app.schemas.interviews import (
+    CompanyResearchSource,
     EvaluationDimension,
     EvaluationEvidence,
     InterviewEvaluationRequest,
@@ -11,6 +13,7 @@ from app.schemas.interviews import (
     InterviewReport,
     TranscriptMessage,
 )
+from app.services.exa_search import CompanyExperienceResult
 from app.services import gemini
 
 
@@ -142,6 +145,94 @@ def test_generate_plan_accepts_a_flexible_number_of_questions(monkeypatch) -> No
     request = InterviewPlanRequest(resume_text="Backend developer with five years of API experience.")
 
     assert len(gemini.generate_interview_plan(request).questions) == 4
+
+
+def test_company_research_summarizes_exa_results_with_source_links(
+    monkeypatch,
+) -> None:
+    captured = {}
+    results = [
+        CompanyExperienceResult(
+            source=CompanyResearchSource(
+                title=f"{domain} interview experience",
+                domain=domain,
+                url=f"https://{domain}/interview-experience",
+            ),
+            snippets=(f"Candidate described a round on {domain}.",),
+        )
+        for domain in ("leetcode.com", "reddit.com", "geeksforgeeks.org")
+    ]
+
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                text="Candidates report technical and behavioral rounds [1][2][3]."
+            )
+
+    class FakeClient:
+        models = FakeModels()
+
+        def close(self):
+            captured["closed"] = True
+
+    def make_client(**kwargs):
+        captured["api_key"] = kwargs["api_key"].get_secret_value()
+        return FakeClient()
+
+    monkeypatch.setattr(gemini, "_client", make_client)
+    monkeypatch.setattr(
+        gemini,
+        "search_company_interviews",
+        lambda _company, _job_description: results,
+    )
+
+    research = gemini.research_company_interviews(
+        "Acme",
+        "Backend engineering position",
+        api_key=SecretStr("test-key-not-real-000"),
+    )
+
+    assert captured["api_key"] == "test-key-not-real-000"
+    assert "Acme" in captured["contents"]
+    assert "Backend engineering position" in captured["contents"]
+    assert "Candidate described a round on reddit.com." in captured["contents"]
+    assert "Source [1]:" in captured["contents"]
+    assert "Cite every factual statement with the matching source number" in captured[
+        "contents"
+    ]
+    assert "google_search" not in captured["config"]
+    assert [source.domain for source in research.sources] == [
+        "leetcode.com",
+        "reddit.com",
+        "geeksforgeeks.org",
+    ]
+    assert "[1][2][3]" in research.summary
+    assert captured["closed"] is True
+
+
+def test_company_research_with_no_search_results_skips_gemini_summary(
+    monkeypatch,
+) -> None:
+    class FakeClient:
+        class FakeModels:
+            def generate_content(self, **_kwargs):
+                pytest.fail("Gemini should not be called without search results.")
+
+        models = FakeModels()
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(gemini, "_client", lambda **_kwargs: FakeClient())
+    monkeypatch.setattr(
+        gemini, "search_company_interviews", lambda _company, _job_description: []
+    )
+
+    research = gemini.research_company_interviews("Acme", "Backend role")
+
+    assert research.sources == []
+    assert "No interview experiences" in research.summary
 
 
 def test_generate_plan_rejects_evidence_not_found_in_resume_or_job_description(

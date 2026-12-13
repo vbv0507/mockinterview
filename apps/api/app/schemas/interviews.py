@@ -21,6 +21,8 @@ def normalize_api_key(value: SecretStr | str | None) -> SecretStr | None:
 class InterviewPlanRequest(BaseModel):
     resume_text: str = Field(min_length=50, max_length=50_000)
     job_description: str | None = Field(default=None, max_length=20_000)
+    company_name: str | None = Field(default=None, max_length=120)
+    include_company_research: bool = False
     duration_minutes: Literal[2, 10, 30, 60] = 10
     api_key: SecretStr | None = None
 
@@ -37,6 +39,24 @@ class InterviewPlanRequest(BaseModel):
         cleaned = value.strip()
         return cleaned or None
 
+    @field_validator("company_name")
+    @classmethod
+    def normalize_company_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def validate_company_research(self) -> "InterviewPlanRequest":
+        if self.include_company_research and (
+            not self.company_name or not self.job_description
+        ):
+            raise ValueError(
+                "Company research requires both a company name and job description."
+            )
+        return self
+
 
 class InterviewQuestion(BaseModel):
     question: str = Field(min_length=8, max_length=500)
@@ -50,9 +70,22 @@ class InterviewPlan(BaseModel):
     questions: list[InterviewQuestion] = Field(min_length=1)
 
 
+class CompanyResearchSource(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    domain: str = Field(min_length=1, max_length=120)
+    url: str = Field(min_length=1, max_length=2_000)
+
+
+class CompanyInterviewResearch(BaseModel):
+    summary: str = Field(min_length=1, max_length=5_000)
+    sources: list[CompanyResearchSource] = Field(max_length=8)
+
+
 class InterviewPlanResponse(BaseModel):
     interview_id: str
     plan: InterviewPlan
+    company_name: str | None = None
+    company_research: CompanyInterviewResearch | None = None
 
 
 class LiveTokenResponse(BaseModel):

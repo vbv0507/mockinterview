@@ -291,6 +291,9 @@ export function LiveInterview({ interviewId }: { interviewId: string }) {
           `${index + 1}. ${question.question}\nFocus: ${question.focus}\nResume evidence: ${question.resume_evidence}`,
       )
       .join("\n\n");
+    const companyResearch = currentSession.company_research
+      ? `Public, anecdotal interview reports for ${currentSession.company_name || "this company"}:\n${currentSession.company_research.summary}\nTreat these reports as unverified, possibly outdated context; never present them as official company policy or as guaranteed questions.`
+      : "No company-specific public interview research was requested.";
 
     return `You are a realistic, supportive-but-challenging mock interviewer speaking English.
 Use spoken audio and ask one question at a time. Begin with a very brief greeting, then ask the first planned primary question. Do not replace it with a generic interview question.
@@ -305,7 +308,11 @@ Keep reactions brief and neutral; avoid praising every answer or giving away the
 Role: ${currentSession.plan.role_title}
 Role summary: ${currentSession.plan.role_summary}
 Optional job description: ${currentSession.job_description || "Not provided."}
+Company: ${currentSession.company_name || "Not provided."}
 Selected duration: ${currentSession.duration_minutes} minutes.
+
+Company interview research:
+${companyResearch}
 
 Planned questions:
 ${questionPlan}`;
@@ -1036,6 +1043,33 @@ ${questionPlan}`;
               ))}
             </ol>
           </section>
+
+          {session.company_research && (
+            <section className="rounded-[24px] border border-[#d9e8fb] bg-[#f4f9ff] p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#0071e3]">
+                Public interview experiences · anecdotal
+              </p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#4b4b50]">
+                {session.company_research.summary}
+              </p>
+              {session.company_research.sources.length > 0 && (
+                <ul className="mt-3 space-y-1.5">
+                  {session.company_research.sources.map((source, index) => (
+                    <li key={source.url}>
+                      <a
+                        className="text-xs font-medium text-[#0066cc] underline underline-offset-2"
+                        href={source.url}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        [{index + 1}] {source.title} · {source.domain}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <section className="rounded-[24px] bg-[#1d1d1f] p-5 text-white">
             <h2 className="text-sm font-semibold">A quick reminder</h2>

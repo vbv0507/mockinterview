@@ -16,6 +16,11 @@ from app.services.gemini import (
     create_live_token,
     evaluate_interview,
     generate_interview_plan,
+    research_company_interviews,
+)
+from app.services.exa_search import (
+    CompanyResearchError,
+    CompanyResearchNotConfiguredError,
 )
 from app.core.config import GEMINI_LIVE_MODEL
 
@@ -25,7 +30,27 @@ router = APIRouter(prefix="/interviews", tags=["interviews"])
 @router.post("/plan", response_model=InterviewPlanResponse)
 def create_plan(request: InterviewPlanRequest) -> InterviewPlanResponse:
     try:
-        plan = generate_interview_plan(request)
+        company_research = None
+        if request.include_company_research:
+            company_research = research_company_interviews(
+                request.company_name or "",
+                request.job_description or "",
+                request.api_key,
+            )
+        if company_research:
+            plan = generate_interview_plan(request, company_research)
+        else:
+            plan = generate_interview_plan(request)
+    except CompanyResearchNotConfiguredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(error),
+        ) from error
+    except CompanyResearchError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(error),
+        ) from error
     except GeminiNotConfiguredError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -37,7 +62,12 @@ def create_plan(request: InterviewPlanRequest) -> InterviewPlanResponse:
             detail=str(error),
         ) from error
 
-    return InterviewPlanResponse(interview_id=str(uuid4()), plan=plan)
+    return InterviewPlanResponse(
+        interview_id=str(uuid4()),
+        plan=plan,
+        company_name=request.company_name,
+        company_research=company_research,
+    )
 
 
 @router.post("/live-token", response_model=LiveTokenResponse)

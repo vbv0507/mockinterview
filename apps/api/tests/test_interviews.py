@@ -1,8 +1,12 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.v1 import interviews as interview_routes
 from app.main import app
+from app.core.rate_limit import InMemoryRateLimiter
 from app.schemas.interviews import (
+    CompanyInterviewResearch,
+    CompanyResearchSource,
     EvaluationDimension,
     EvaluationEvidence,
     InterviewPlan,
@@ -10,11 +14,20 @@ from app.schemas.interviews import (
     InterviewReport,
 )
 from app.services.gemini import GeminiNotConfiguredError
+from app.services.exa_search import CompanyResearchNotConfiguredError
 
 client = TestClient(
     app,
     headers={"X-Rate-Limit-Location": "37.7749,-122.4194"},
 )
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.main.rate_limiter",
+        InMemoryRateLimiter(limit=5, window_seconds=600),
+    )
 
 
 def make_plan(question_count: int = 4) -> InterviewPlan:
@@ -92,6 +105,86 @@ def test_create_plan_requires_a_supported_duration() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_company_research_requires_company_and_job_description() -> None:
+    response = client.post(
+        "/api/v1/interviews/plan",
+        json={
+            "resume_text": "Backend engineer with experience building REST APIs.",
+            "include_company_research": True,
+            "job_description": "Build backend services.",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_plan_returns_opted_in_company_research(monkeypatch) -> None:
+    research = CompanyInterviewResearch(
+        summary="Candidates describe a technical screening round.",
+        sources=[
+            CompanyResearchSource(
+                title="Interview discussion",
+                domain="reddit.com",
+                url="https://reddit.com/r/cscareerquestions/example",
+            )
+        ],
+    )
+    captured = {}
+
+    monkeypatch.setattr(
+        interview_routes,
+        "research_company_interviews",
+        lambda company, job_description, api_key: research,
+    )
+
+    def generate_plan(request, company_research):
+        captured["company_name"] = request.company_name
+        captured["company_research"] = company_research
+        return make_plan()
+
+    monkeypatch.setattr(interview_routes, "generate_interview_plan", generate_plan)
+
+    response = client.post(
+        "/api/v1/interviews/plan",
+        json={
+            "resume_text": "Backend engineer with experience building REST APIs.",
+            "company_name": "Acme",
+            "job_description": "Build backend services.",
+            "include_company_research": True,
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["company_name"] == "Acme"
+    assert result["company_research"]["summary"] == research.summary
+    assert result["company_research"]["sources"][0]["domain"] == "reddit.com"
+    assert captured["company_name"] == "Acme"
+    assert captured["company_research"] == research
+
+
+def test_create_plan_reports_missing_exa_search_configuration(monkeypatch) -> None:
+    def missing_exa_key(*_args):
+        raise CompanyResearchNotConfiguredError("Set EXA_API_KEY.")
+
+    monkeypatch.setattr(
+        interview_routes, "research_company_interviews", missing_exa_key
+    )
+
+    response = client.post(
+        "/api/v1/interviews/plan",
+        json={
+            "resume_text": "Backend engineer with experience building REST APIs.",
+            "company_name": "Acme",
+            "job_description": "Build backend services.",
+            "include_company_research": True,
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Set EXA_API_KEY."
 
 
 def test_create_plan_reports_missing_gemini_configuration(monkeypatch) -> None:

@@ -40,6 +40,11 @@ export function getSavedInterviewSessions(): StoredInterviewSession[] {
         ) {
           sessionsById.set(session.interview_id, {
             ...session,
+            company_name:
+              typeof session.company_name === "string"
+                ? session.company_name
+                : null,
+            company_research: session.company_research ?? null,
             duration_minutes: session.duration_minutes ?? 10,
             started_at: session.started_at ?? null,
             elapsed_seconds: session.elapsed_seconds ?? 0,
@@ -95,6 +100,9 @@ export function readInterviewSession(
     return {
       session: {
         ...parsed,
+        company_name:
+          typeof parsed.company_name === "string" ? parsed.company_name : null,
+        company_research: parsed.company_research ?? null,
         duration_minutes:
           parsed.duration_minutes === 2 ||
           parsed.duration_minutes === 10 ||

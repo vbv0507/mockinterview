@@ -30,7 +30,9 @@ export function ResumeWorkspace() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [companyName, setCompanyName] = useState("");
   const [jobDescription, setJobDescription] = useState("");
+  const [includeCompanyResearch, setIncludeCompanyResearch] = useState(false);
   const [parsedResume, setParsedResume] = useState<ResumeParseResult | null>(
     null,
   );
@@ -151,7 +153,9 @@ export function ResumeWorkspace() {
         headers: { "Content-Type": "application/json", ...locationHeaders },
         body: JSON.stringify({
           resume_text: parsedResume.resume_text,
+          company_name: companyName.trim() || null,
           job_description: jobDescription.trim() || null,
+          include_company_research: includeCompanyResearch,
           duration_minutes: durationMinutes,
           api_key: geminiApiKey.trim() || null,
         }),
@@ -187,6 +191,8 @@ export function ResumeWorkspace() {
     const session: StoredInterviewSession = {
       interview_id: interviewPlan.interview_id,
       plan: interviewPlan.plan,
+      company_name: interviewPlan.company_name,
+      company_research: interviewPlan.company_research,
       job_description: jobDescription.trim() || null,
       duration_minutes: durationMinutes,
       started_at: null,
@@ -337,6 +343,24 @@ export function ResumeWorkspace() {
             </div>
 
             <div>
+              <label className="mb-2 block text-sm font-medium" htmlFor="company-name">
+                Company name <span className="font-normal text-[#8a8a8e]">Optional</span>
+              </label>
+              <input
+                className="block h-11 w-full rounded-xl border border-[#d2d2d7] bg-white px-3 text-sm outline-none transition focus:border-[#0071e3] focus:ring-4 focus:ring-[#0071e3]/10"
+                id="company-name"
+                maxLength={120}
+                onChange={(event) => {
+                  setCompanyName(event.target.value);
+                  setIncludeCompanyResearch(false);
+                  setInterviewPlan(null);
+                }}
+                placeholder="e.g. Acme"
+                value={companyName}
+              />
+            </div>
+
+            <div>
               <div className="mb-2 flex items-center justify-between gap-3">
                 <label
                   className="text-sm font-medium"
@@ -351,6 +375,7 @@ export function ResumeWorkspace() {
                 id="job-description"
                 onChange={(event) => {
                   setJobDescription(event.target.value);
+                  setIncludeCompanyResearch(false);
                   setInterviewPlan(null);
                   setHasGeminiConsent(false);
                 }}
@@ -359,6 +384,31 @@ export function ResumeWorkspace() {
                 value={jobDescription}
               />
             </div>
+
+            {companyName.trim() && jobDescription.trim() && (
+              <label className="flex cursor-pointer gap-3 rounded-xl bg-[#f5f5f7] p-4 text-xs leading-5 text-[#55555a]">
+                <input
+                  checked={includeCompanyResearch}
+                  className="mt-1 size-4 shrink-0 accent-[#0071e3]"
+                  onChange={(event) => {
+                    setIncludeCompanyResearch(event.target.checked);
+                    setInterviewPlan(null);
+                  }}
+                  type="checkbox"
+                />
+                <span>
+                  Search public candidate interview experiences on LeetCode,
+                  Reddit, and GeeksforGeeks to tailor this practice. This sends
+                  the company name and a short job-description excerpt to
+                  Exa Search, then sends the company, full job description,
+                  and result excerpts to Gemini. Your resume is not sent to
+                  Exa Search. Company research requires an Exa API key
+                  configured on the API server; provider quota or charges
+                  may apply. Results are anecdotal, may be outdated, and
+                  include links to the sources.
+                </span>
+              </label>
+            )}
 
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="gemini-api-key">
@@ -531,8 +581,12 @@ export function ResumeWorkspace() {
                   type="checkbox"
                 />
                 <span>
-                  I understand my resume and optional job description will be
-                  sent to Google Gemini to create this plan. Google may use
+                  I understand my resume, optional job description, and
+                  company name (if provided) will be sent to Google Gemini to
+                  create this plan. If company research is enabled, the company
+                  name and a short job-description excerpt are sent to Exa
+                  Search, and returned excerpts are sent to Gemini. Google may
+                  use
                   free-tier content to improve its products; I’ve removed any
                   sensitive details I don’t want to share. My plan, transcript,
                   and report will be saved in this browser until I clear them.
@@ -560,6 +614,32 @@ export function ResumeWorkspace() {
 
               {interviewPlan && (
                 <div className="mt-6 rounded-2xl border border-black/[0.06] bg-[#fbfbfd] p-4 sm:p-5">
+                  {interviewPlan.company_research && (
+                    <section className="mb-5 rounded-xl border border-[#d9e8fb] bg-[#f4f9ff] p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#0071e3]">
+                        Public interview experiences · anecdotal
+                      </p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#4b4b50]">
+                        {interviewPlan.company_research.summary}
+                      </p>
+                      {interviewPlan.company_research.sources.length > 0 && (
+                        <ul className="mt-3 space-y-1.5">
+                          {interviewPlan.company_research.sources.map((source, index) => (
+                            <li key={source.url}>
+                              <a
+                                className="text-xs font-medium text-[#0066cc] underline underline-offset-2"
+                                href={source.url}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                [{index + 1}] {source.title} · {source.domain}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  )}
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-[#0071e3]">
                       Your practice plan

@@ -10,9 +10,22 @@ export type InterviewPlan = {
   questions: InterviewQuestion[];
 };
 
+export type CompanyResearchSource = {
+  title: string;
+  domain: string;
+  url: string;
+};
+
+export type CompanyInterviewResearch = {
+  summary: string;
+  sources: CompanyResearchSource[];
+};
+
 export type InterviewPlanResponse = {
   interview_id: string;
   plan: InterviewPlan;
+  company_name: string | null;
+  company_research: CompanyInterviewResearch | null;
 };
 
 export type TranscriptEntry = {
@@ -59,6 +72,8 @@ export type InterviewEvaluationResponse = {
 export type StoredInterviewSession = {
   interview_id: string;
   plan: InterviewPlan;
+  company_name: string | null;
+  company_research: CompanyInterviewResearch | null;
   job_description: string | null;
   duration_minutes: number;
   started_at: string | null;

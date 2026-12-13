@@ -64,7 +64,23 @@ during the voice interview. Select a 2-minute test, 10-minute, 30-minute, or
 60-minute session. When time runs out, choose whether to finish or continue;
 you can also end early and receive feedback based on the transcript collected
 so far. The interviewer follows resume-based question anchors, asks follow-ups,
-and explores technologies mentioned by the candidate.
+and explores technologies mentioned by the candidate. When a company and job
+description are provided, the user can explicitly opt in to search-grounded
+public candidate experiences from LeetCode, Reddit, and GeeksforGeeks. The
+returned summary includes source links and is treated as anecdotal, not
+official company guidance.
+
+Company research uses Exa Search, restricted to LeetCode, Reddit, and
+GeeksforGeeks. Gemini summarizes the returned excerpts and uses the summary to
+tailor the practice plan with numbered source citations. The user must opt in
+before searches are performed. The API makes one Exa request per source site.
+The company name and a short job-description excerpt are sent to Exa; the
+resume is not. The company, full job description, and returned excerpts are
+sent to Gemini. Configure `EXA_API_KEY` on the API server; do not put it in the
+frontend or request payload. Create a key at
+<https://dashboard.exa.ai/api-keys>. Exa's current free credits and pricing
+are listed at <https://exa.ai/pricing>; check the provider dashboard for
+current quota.
 
 The interview plan, optional job description, transcript, and reports are saved
 in this browser's local storage so completed reports can be reopened from the
