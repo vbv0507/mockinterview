@@ -604,6 +604,7 @@ ${questionPlan}`;
           job_description: currentSession.job_description,
           duration_minutes: currentSession.duration_minutes,
           elapsed_seconds: currentSession.elapsed_seconds,
+          api_key: getGeminiApiKey() || null,
           transcript: transcriptRef.current.map(({ role, text }) => ({
             role,
             text,
